@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pendeteksi Berita Hoaks & Fakta</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div class="background-overlay"></div>
+    <div class="container">
+        <header>
+            <div class="logo-icon">📰</div>
+            <h1>Deteksi Berita</h1>
+            <p>Cek kebenaran berita sebelum Anda membagikannya.</p>
+        </header>
+
+        <main>
+            <form id="prediction-form">
+                <div class="input-group">
+                    <label for="judul">Judul Berita</label>
+                    <input type="text" id="judul" name="judul" placeholder="Masukkan judul berita di sini..." required>
+                </div>
+                
+                <div class="input-group">
+                    <label for="teks">Isi Berita</label>
+                    <textarea id="teks" name="teks" rows="6" placeholder="Salin dan tempel isi teks berita selengkapnya di sini..." required></textarea>
+                </div>
+
+                <button type="submit" id="submit-btn">
+                    <span class="btn-text">Analisis Berita</span>
+                    <span class="loader" style="display: none;"></span>
+                </button>
+            </form>
+
+            <div id="result-container" class="result-card hidden">
+                <h2 id="result-label">...</h2>
+                
+                <div class="accuracy-badge">
+                    Tingkat Keyakinan Model: <span id="result-accuracy">0.00%</span>
+                </div>
+                
+                <p id="result-message">...</p>
+                <button id="reset-btn" class="btn-outline">Cek Berita Lain</button>
+            </div>
+        </main>
+
+        <section id="news-section">
+            <h2 class="section-title">Berita Terbaru Hari Ini</h2>
+            {% if berita %}
+            <div class="news-grid">
+                {% for b in berita %}
+                <div class="news-card" onclick="pilihBerita('{{ loop.index0 }}')">
+                    <img src="{{ b.gambar }}" alt="Gambar Berita" class="news-img">
+                    <div class="news-content">
+                        <span class="news-source">{{ b.sumber }}</span>
+                        <h3 class="news-title" id="title-{{ loop.index0 }}">{{ b.judul }}</h3>
+                        <p class="news-snippet" id="text-{{ loop.index0 }}">{{ b.teks }}</p>
+                        <span class="click-hint">Klik untuk Deteksi Otomatis &rarr;</span>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <p style="text-align: center; color: var(--text-muted); margin-top: 1rem;">Gagal memuat berita terbaru atau API Key belum valid.</p>
+            {% endif %}
+        </section>
+        
+        <footer>
+            <p>Dikembangkan dengan Flask & Machine Learning (Naive Bayes)</p>
+        </footer>
+    </div>
+
+    <script>
+        const form = document.getElementById('prediction-form');
+        const submitBtn = document.getElementById('submit-btn');
+        const btnText = document.querySelector('.btn-text');
+        const loader = document.querySelector('.loader');
+        const resultContainer = document.getElementById('result-container');
+        const resultLabel = document.getElementById('result-label');
+        const resultMessage = document.getElementById('result-message');
+        const resetBtn = document.getElementById('reset-btn');
+        const newsSection = document.getElementById('news-section');
+
+        function pilihBerita(index) {
+            console.log("Berita ke-" + index + " dipilih.");
+            const judulPilihan = document.getElementById(`title-${index}`).innerText;
+            const teksPilihan = document.getElementById(`text-${index}`).innerText;
+
+            document.getElementById('judul').value = judulPilihan;
+            document.getElementById('teks').value = teksPilihan;
+
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+
+            setTimeout(() => {
+                console.log("Memicu klik tombol analisis...");
+                if (submitBtn) {
+                    submitBtn.click();
+                }
+            }, 300);
+        }
+
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            console.log("Proses Ajax Fetch dimulai...");
+            
+            const judul = document.getElementById('judul').value;
+            const teks = document.getElementById('teks').value;
+
+            btnText.style.display = 'none';
+            loader.style.display = 'block';
+            submitBtn.disabled = true;
+            resultContainer.className = 'result-card hidden'; 
+
+            try {
+                const response = await fetch('/predict', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ judul, teks })
+                });
+
+                const data = await response.json();
+                console.log("Respon diterima dari Flask:", data);
+
+                if (!response.ok) {
+                    throw new Error(data.error || 'Terjadi kesalahan pada server');
+                }
+
+                resultLabel.textContent = data.hasil;
+                resultMessage.textContent = data.pesan;
+                
+                const accBox = document.getElementById('result-accuracy');
+                if (accBox) {
+                    accBox.textContent = data.akurasi_prediksi;
+                }
+                
+                if (data.hasil.toLowerCase() === 'fakta') {
+                    resultContainer.classList.add('fakta-theme');
+                } else {
+                    resultContainer.classList.add('hoax-theme');
+                }
+
+                form.style.display = 'none';
+                newsSection.style.display = 'none';
+                resultContainer.classList.remove('hidden');
+
+            } catch (error) {
+                console.error("Kesalahan JavaScript:", error);
+                alert(error.message);
+            } finally {
+                btnText.style.display = 'block';
+                loader.style.display = 'none';
+                submitBtn.disabled = false;
+                console.log("Status loading dimatikan.");
+            }
+        });
+
+        resetBtn.addEventListener('click', () => {
+            form.reset();
+            form.style.display = 'block';
+            newsSection.style.display = 'block';
+            resultContainer.classList.add('hidden');
+        });
+    </script>
+</body>
+</html>
